@@ -85,8 +85,24 @@ export const STYLES = `
 .dsv-record-msg[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
 .dsv-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 1.5px solid var(--dsw-alias-border-l3); border-top-color: var(--dsw-alias-state-business-primary); animation: dsv-spin 0.8s linear infinite; }
 @keyframes dsv-spin { to { transform: rotate(360deg); } }
+
+/* Per-message read-aloud control. */
+.dsv-read-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 2px 0 8px; }
+.dsv-read-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: none; border-radius: var(--dsw-radius-sm, 6px); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
+.dsv-read-btn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsv-read-btn:active { background: var(--dsw-alias-interactive-bg-active); }
+.dsv-read-btn:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dsv-read-btn svg { display: block; flex: none; }
+.dsv-read-bars { display: inline-flex; align-items: center; gap: 2px; height: 13px; }
+.dsv-read-bars i { display: block; width: 2px; height: 10px; border-radius: 1px; background: var(--dsw-alias-state-business-primary); animation: dsv-read-pulse 0.8s ease-in-out infinite; }
+.dsv-read-bars i:nth-child(2) { animation-delay: -0.6s; }
+.dsv-read-bars i:nth-child(3) { animation-delay: -0.4s; }
+.dsv-read-bars i:nth-child(4) { animation-delay: -0.2s; }
+.dsv-read-error { font-size: 12px; line-height: 17px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+@keyframes dsv-read-pulse { 0%, 100% { transform: scaleY(0.45); opacity: 0.55; } 50% { transform: scaleY(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .dsv-spinner { animation: none; }
   .dsv-bar { transition: none; }
+  .dsv-read-bars i { animation: none; }
 }
 `

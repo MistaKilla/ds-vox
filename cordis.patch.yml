@@ -37,6 +37,3 @@
       config:
         segmentSeconds: 30
         dispatchBelowSeconds: 15
-
-    - id: ds-vox-ui-read-aloud
-      name: '@deepseek-ai/dsh-client-ui-read-aloud'

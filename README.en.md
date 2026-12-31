@@ -4,12 +4,12 @@
 
 Voice input and read-aloud for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
 
-`ds-vox` adds a microphone to DSH for Whisper speech recognition and a speaker under finished assistant replies for Silero read-aloud. It builds on DSH `0.4.x`'s speech services and adds two HTTP providers, settings, and its own recording control.
+`ds-vox` adds a microphone to DSH for Whisper speech recognition and a read-aloud control under every assistant message for Silero. It builds on DSH `0.4.x`'s speech services and adds two HTTP providers, settings, its own recording control, and per-message audio playback.
 
 ## Features
 
 - **Voice input.** A microphone button in the composer records from the browser microphone, converts the audio to 16 kHz mono WAV, and sends it to Whisper. The transcript is inserted into the message draft as editable text; it is not sent automatically.
-- **Read-aloud.** A **Read aloud** control appears under every finished assistant reply. DSH's `readAloud` splits the reply into segments, Silero synthesizes them, and the browser plays them. Clicking again stops playback.
+- **Read-aloud.** A **Read aloud** control appears under every assistant message with text, including interim updates. The plugin asks DSH's `readAloud` for the message plan and its segments, synthesizes them through Silero, and plays them in the browser. Each click starts the chosen message from its beginning; clicking again stops playback.
 - **Independent configuration.** STT and TTS can be enabled, disabled, and configured separately. With TTS disabled or unconfigured there are no read-aloud controls; with STT disabled or unconfigured there is no microphone button. Other DSH features keep working.
 - **Secrets outside the repository.** Endpoints and timeouts live in the DSH profile. Tokens are stored in DSH Credentials and are never returned to the browser.
 - **Two interface languages.** Russian and English; other locales fall back to English.
@@ -36,7 +36,7 @@ For npm publication the package is built by `npm publish`; `prepack` runs `npm r
 
 ### Compatibility with the official voice bundles
 
-Do not enable the official **Voice input** and **Read aloud** bundles together with `ds-vox`: they register the same DSH services. Those optional bundles are disabled in a stock profile; `ds-vox` supplies the needed service rows, API, and browser read-aloud control itself.
+Do not enable the official **Voice input** and **Read aloud** bundles together with `ds-vox`: they register the same DSH services. Those optional bundles are disabled in a stock profile; `ds-vox` supplies the needed service rows, API, and its own browser read-aloud implementation.
 
 ## Farm services
 
@@ -117,7 +117,7 @@ Open **Plugins → DS Vox → Settings**.
 
 1. Enable STT and/or TTS in Settings and save the endpoints.
 2. **Voice input:** click the microphone next to the model selector, allow microphone access if prompted, and watch the level meter and timer. Use Stop to transcribe or Cancel to discard. The transcript appears in the draft for review; send it manually. If the draft changed while transcribing, the text can be inserted at the current caret or discarded.
-3. **Read aloud:** click **Read aloud** under a finished reply; it becomes **Stop reading**. The control reads the reply it belongs to, from that reply's beginning. A normal stop and restart begin from the start again; if playback was interrupted by a service/connection error, DSH's `readAloud` may resume from the failed segment on the next click. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
+3. **Read aloud:** click **Read aloud** under an assistant message; it becomes **Stop reading**. The control reads that message from its beginning; after a stop or an error, starting it again begins from the beginning. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
 
 ## Security and remote access
 
@@ -127,14 +127,15 @@ Open **Plugins → DS Vox → Settings**.
 - Use `https://` for public endpoints. The plugin rejects URLs containing credentials and never accepts tokens in URLs.
 - TTS bridge logs contain no request text, audio, or tokens. The plugin does not log tokens and redacts a token echoed by an upstream error.
 - Recording audio goes only to the configured STT endpoint. Reply text goes only to the configured TTS endpoint. Session history and the system prompt are not sent.
-- The plugin writes no audio to disk: recordings, WAV bytes, and PCM stay in browser and Host memory until the operation finishes. The farm TTS bridge also builds WAV in memory; `run/` holds only the PID and metadata log, with no audio files. Browser tracks and `AudioContext` are closed on cancel, stop, session change, or plugin unload.
+- The plugin writes no audio to disk: recordings, WAV bytes, and PCM stay in browser and Host memory until the operation finishes. The farm TTS bridge also builds WAV in memory; `run/` holds only the PID and metadata log, with no audio files. Microphone tracks are released on cancel or session change; stopping playback or unloading the plugin closes the `AudioContext`.
 
 ## Limitations
 
 - Only complete recordings are supported; there is no streaming recognition or automatic send.
 - Continuous dialog with barge-in, VAD, and partial hypotheses is a separate future task.
-- Only finished assistant replies can be read.
-- DSH's `readAloud` reads only the final assistant message. Interim progress messages (for example, tool-use updates) are separate messages and are not included in the spoken reply. This is not a line-count truncation.
+- Every assistant message with text gets a read-aloud control, including interim updates; messages without text (tool calls only) get no button. A message that is still being generated cannot be read.
+- Only the chosen message is read; following messages of the turn are not started automatically. This is not a line-count truncation.
+- If you switch to another Session while a message is playing, audio may continue; stop it with the read control in the original Session or by reloading the plugin.
 - The TTS bridge returns a complete WAV per segment; the provider yields it to DSH as PCM chunks. Latency is fine for ~30 second segments, but there is no first-word streaming synthesis.
 - Silero voices are Russian: `aidar`, `baya`, `kseniya`, `eugene`. English text may sound accented.
 - DSH speech APIs are experimental. The supported range is pinned to `0.4.x`; upgrade testing is required.
@@ -145,7 +146,6 @@ Open **Plugins → DS Vox → Settings**.
 - **No microphone button.** Make sure STT is on, the URL and path are saved, and Settings shows Ready. The button is also hidden when the Session does not allow `speech/transcribe` or has no active Session.
 - **Microphone access fails.** Allow microphone access for DSH in the OS/browser settings. Microphone capture requires a secure context: `localhost` or HTTPS.
 - **Russian speech is transcribed as English.** Select Russian as the STT language: Whisper's automatic detection is unreliable on short phrases. The ds-vox default is Russian; check the value in the form after updating the plugin.
-- **Read aloud started somewhere in the middle.** The button reads the reply it belongs to. If an earlier reading failed, DSH's `readAloud` may have resumed from the failed segment; a normal stop and restart begin the reply again.
 - **No Read aloud buttons.** TTS is off, or its URL/path is missing or invalid. Settings must show Ready. Do not enable the official Read aloud bundle at the same time.
 - **HTTP 401/403.** Save the same token in ds-vox that `DS_VOX_TTS_TOKEN` sets on the farm or your reverse proxy uses. Whisper needs a proxy that validates the Bearer token: `whisper.cpp` itself does not.
 - **Read aloud does not start.** Check `http://127.0.0.1:18090/health` through the tunnel and `/home/dsh/ds-vox/tts/run/server.log`. The bridge binds only to the farm's `127.0.0.1`.
@@ -172,4 +172,4 @@ The build writes the Host half to `lib/index.js` and the browser half to `lib/cl
 
 ## Acknowledgements
 
-DeepSeek Harness (MIT, Copyright (c) 2026 DeepSeek) for the speech/readAloud services and the adapted recording and speech Remote code; Silero Models for TTS; whisper.cpp for Whisper. Model weights are not bundled: Silero Models is distributed under CC BY-NC-SA 4.0; review its terms for commercial use. License texts and notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This project is [MIT](LICENSE) licensed.
+DeepSeek Harness (MIT, Copyright (c) 2026 DeepSeek) for the speech/readAloud services, generated Remote modules, and the adapted recording, reading, and audio-player code; Silero Models for TTS; whisper.cpp for Whisper. Model weights are not bundled: Silero Models is distributed under CC BY-NC-SA 4.0; review its terms for commercial use. License texts and notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This project is [MIT](LICENSE) licensed.

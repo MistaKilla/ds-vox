@@ -5,14 +5,18 @@
 ## DeepSeek Harness
 
 The browser build includes adapted or vendored portions of DeepSeek Harness
-`0.4.0-rc.1` speech client code: the generated speech Remote contribution, the
-Typert remote-info helper, and microphone capture/WAV encoding.
+`0.4.0-rc.1` speech client code: the generated speech and read-aloud Remote
+contributions, the Typert remote-info helper, microphone capture/WAV encoding,
+and the per-message reading controller and PCM audio player adapted from the
+official read-aloud client.
 
 Upstream packages:
 
 - `@deepseek-ai/dsh-experimental-api-speech-to-text`
 - `@deepseek-ai/dsh-typert-protocol`
 - `@deepseek-ai/dsh-experimental-client-ui-voice-input`
+- `@deepseek-ai/dsh-read-aloud`
+- `@deepseek-ai/dsh-client-ui-read-aloud`
 
 Copyright (c) 2026 DeepSeek
 
