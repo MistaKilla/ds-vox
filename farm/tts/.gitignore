@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+run/
+models/
+__pycache__/
+*.pyc
+*.wav
+*.log

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DS Vox",
+    "description": "Adds a microphone to the composer for Whisper speech recognition and a speaker under finished replies for Silero read-aloud. Configure the STT and TTS endpoints and tokens in the plugin details; either side can stay off."
+  }
+}
