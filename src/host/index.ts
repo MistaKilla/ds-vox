@@ -1,12 +1,12 @@
-/** Host half of ds-vox: compose DSH speech registries with Whisper and Silero providers. */
+/** Host half of ds-vox: compose DSH speech registries with HTTP speech providers. */
 import { Config, readConfig } from './config.ts'
-import { createSileroProvider } from './silero.ts'
-import { createWhisperProvider } from './whisper.ts'
+import { createHttpSttProvider } from './http-stt.ts'
+import { createHttpTtsProvider } from './http-tts.ts'
 
 export { Config }
-export { buildEndpoint, readConfig } from './config.ts'
-export { createSileroProvider } from './silero.ts'
-export { createWhisperProvider } from './whisper.ts'
+export { buildEndpoint, normalizeVoices, readConfig } from './config.ts'
+export { createHttpSttProvider } from './http-stt.ts'
+export { createHttpTtsProvider } from './http-tts.ts'
 export { parseWav, wavDurationSeconds } from './wav.ts'
 
 export const name = 'ds-vox'
@@ -20,21 +20,21 @@ export const inject = ['speechToText', 'textToSpeech']
 export function apply(ctx: any, rawConfig: unknown): void {
   const getConfig = () => readConfig(rawConfig)
   const deps = { ctx, getConfig }
-  const whisper = createWhisperProvider(deps)
-  const silero = createSileroProvider(deps)
+  const stt = createHttpSttProvider(deps)
+  const tts = createHttpTtsProvider(deps)
 
   ctx.effect(() => ctx.on('loader/volatile-update', () => {
-    whisper.refresh()
-    silero.refresh()
+    stt.refresh()
+    tts.refresh()
   }))
 
   ctx.effect(() => {
-    const unregister = ctx.speechToText.register(whisper.provider)
+    const unregister = ctx.speechToText.register(stt.provider)
     return () => unregister()
   })
 
   ctx.effect(() => {
-    const unregister = ctx.textToSpeech.register(silero.provider)
+    const unregister = ctx.textToSpeech.register(tts.provider)
     return () => unregister()
   })
 }

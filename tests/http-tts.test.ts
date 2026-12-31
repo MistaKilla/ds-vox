@@ -1,15 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  TTS_MODEL, TTS_PROVIDER_ID, TTS_SAMPLE_RATE, TTS_TOKEN_REF, TTS_VOICES,
+  DEFAULT_TTS_MODEL, DEFAULT_TTS_VOICES, TTS_PROVIDER_ID, TTS_SAMPLE_RATE, TTS_TOKEN_REF,
   type VoxConfigValues,
 } from '../src/shared/contract.ts'
-import { createSileroProvider } from '../src/host/silero.ts'
+import { createHttpTtsProvider } from '../src/host/http-tts.ts'
 import { getClosedPort, sendResponse, sleep, startMockServer } from './helpers/mock-server.ts'
 import { fakeCredentialContext, secretCanary, testConfig } from './helpers/provider.ts'
 import { buildWav, pcmBytes } from './helpers/wav.ts'
 
-function sileroWav(dataLength = 9_600): Buffer {
+function ttsWav(dataLength = 9_600): Buffer {
   return buildWav({
     audioFormat: 1,
     channels: 1,
@@ -26,7 +26,7 @@ function createProvider(options: {
 } = {}) {
   const { ctx, resolvedRefs } = fakeCredentialContext(options.secrets ?? {})
   const config = testConfig({ ttsUrl: options.url ?? '', ...options.overrides })
-  const { provider, refresh } = createSileroProvider({ ctx, getConfig: () => config })
+  const { provider, refresh } = createHttpTtsProvider({ ctx, getConfig: () => config })
   return { provider, refresh, config, resolvedRefs }
 }
 
@@ -40,22 +40,55 @@ async function collectInto(iterable: AsyncIterable<Uint8Array>, sink: Buffer[] =
   return sink
 }
 
-test('Silero provider exposes the TTS contract metadata', () => {
+test('HTTP TTS provider exposes the TTS contract metadata', () => {
   const { provider } = createProvider()
   assert.equal(provider.info.id, TTS_PROVIDER_ID)
-  assert.equal(provider.info.id, 'vox-silero')
+  assert.equal(provider.info.id, 'vox-tts-http')
   assert.equal(provider.info.location, 'host-local')
   assert.deepEqual(provider.info.audio, { encoding: 'pcm-s16le', sampleRate: 48_000 })
   assert.equal(provider.info.audio.sampleRate, TTS_SAMPLE_RATE)
-  assert.deepEqual([...provider.info.voices], [...TTS_VOICES])
-  // Baya is first so it is the default when the shared TTS row has no saved voice.
-  assert.deepEqual([...provider.info.voices], ['baya', 'kseniya', 'aidar', 'eugene'])
+  assert.deepEqual([...provider.info.voices], [...DEFAULT_TTS_VOICES])
+  // The configured voice list supplies the default when the shared TTS row has no saved voice.
+  assert.deepEqual([...provider.info.voices], ['default'])
   assert.ok(Number.isInteger(provider.info.maxCharacters) && provider.info.maxCharacters > 0)
   assert.equal(typeof provider.availability.snapshot, 'function')
   assert.equal(typeof provider.availability.subscribe, 'function')
 })
 
-test('Silero availability follows config changes and refresh() notifies subscribers', () => {
+test('offered voices and model come from volatile settings without re-registering', async (t) => {
+  const data = pcmBytes(9_600)
+  const wav = buildWav({ sampleRate: 48_000, channels: 1, bitsPerSample: 16, data })
+  const server = await startMockServer((_request, response) => {
+    sendResponse(response, { status: 200, headers: { 'content-type': 'audio/wav' }, body: wav })
+  })
+  t.after(() => server.close())
+
+  const { provider, config } = createProvider({
+    url: server.url,
+    overrides: { ttsVoices: ['voice-a', 'voice-b'], ttsModel: 'custom-tts-model' },
+  })
+  assert.deepEqual([...provider.info.voices], ['voice-a', 'voice-b'])
+
+  config.ttsVoices = ['voice-c']
+  config.ttsModel = 'another-tts-model'
+  assert.deepEqual([...provider.info.voices], ['voice-c'], 'provider info must read the current volatile list')
+
+  await assert.rejects(
+    collectInto(provider.synthesize({ text: 'hi', voice: 'voice-a' }, new AbortController().signal)),
+    /Unsupported TTS voice: voice-a/,
+  )
+  await collectInto(provider.synthesize({ text: 'hi', voice: 'voice-c' }, new AbortController().signal))
+  let body = JSON.parse(server.requests[0]!.body.toString('utf8')) as Record<string, unknown>
+  assert.equal(body.model, 'another-tts-model')
+  assert.equal(body.voice, 'voice-c')
+
+  config.ttsModel = '   '
+  await collectInto(provider.synthesize({ text: 'hi', voice: 'voice-c' }, new AbortController().signal))
+  body = JSON.parse(server.requests[1]!.body.toString('utf8')) as Record<string, unknown>
+  assert.equal(body.model, DEFAULT_TTS_MODEL, 'an empty model falls back to the generic default')
+})
+
+test('HTTP TTS availability follows config changes and refresh() notifies subscribers', () => {
   const { provider, refresh, config } = createProvider({
     overrides: { ttsEnabled: false, ttsUrl: 'http://127.0.0.1:9' },
   })
@@ -71,7 +104,7 @@ test('Silero availability follows config changes and refresh() notifies subscrib
   config.ttsUrl = ''
   refresh()
   assert.equal(notifications, 1)
-  assert.match(failureMessage(availability.snapshot()), /Silero TTS/)
+  assert.match(failureMessage(availability.snapshot()), /HTTP TTS/)
   assert.match(failureMessage(availability.snapshot()), /not configured/i)
 
   config.ttsUrl = 'http://127.0.0.1:9'
@@ -118,9 +151,10 @@ test('synthesize POSTs JSON, sends Authorization and yields headerless PCM chunk
   const { provider, resolvedRefs } = createProvider({
     url: server.url,
     secrets: { [TTS_TOKEN_REF]: token },
+    overrides: { ttsVoices: ['voice-a', 'voice-b'] },
   })
   const text = 'Привет, это проверка синтеза.'
-  const voice = 'kseniya'
+  const voice = 'voice-a'
   const chunks = await collectInto(provider.synthesize({ text, voice }, new AbortController().signal))
 
   assert.ok(chunks.length >= 2, `large audio must be streamed as multiple chunks, got ${chunks.length}`)
@@ -142,8 +176,8 @@ test('synthesize POSTs JSON, sends Authorization and yields headerless PCM chunk
   assert.match(String(request.headers['content-type']), /^application\/json/i)
 
   const body = JSON.parse(request.body.toString('utf8')) as Record<string, unknown>
-  assert.equal(body.model, TTS_MODEL)
-  assert.equal(body.model, 'silero-v4_ru')
+  assert.equal(body.model, DEFAULT_TTS_MODEL)
+  assert.equal(body.model, 'default')
   assert.equal(body.input, text)
   assert.equal(body.voice, voice)
   assert.equal(body.response_format, 'wav')
@@ -162,7 +196,7 @@ test('synthesize uses the base URL path, omits Authorization without a credentia
     overrides: { ttsPath: '/v1/audio/speech' },
   })
   const chunks = await collectInto(
-    provider.synthesize({ text: 'hello from ds-vox', voice: 'aidar' }, new AbortController().signal),
+    provider.synthesize({ text: 'hello from ds-vox', voice: 'default' }, new AbortController().signal),
   )
   assert.ok(Buffer.concat(chunks).equals(data))
 
@@ -173,9 +207,9 @@ test('synthesize uses the base URL path, omits Authorization without a credentia
   assert.equal(request.url, '/base/v1/audio/speech')
   assert.equal(request.headers.authorization, undefined, 'no credential must mean no Authorization header')
   const body = JSON.parse(request.body.toString('utf8')) as Record<string, unknown>
-  assert.equal(body.model, TTS_MODEL)
+  assert.equal(body.model, DEFAULT_TTS_MODEL)
   assert.equal(body.input, 'hello from ds-vox')
-  assert.equal(body.voice, 'aidar')
+  assert.equal(body.voice, 'default')
   assert.equal(body.response_format, 'wav')
 })
 
@@ -201,10 +235,10 @@ test('synthesize rejects WAV responses that are not 48 kHz mono 16-bit PCM', asy
   for (const testCase of cases) {
     const chunks: Buffer[] = []
     await assert.rejects(
-      collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal), chunks),
+      collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal), chunks),
       (error: unknown) => {
         assert.ok(error instanceof Error)
-        assert.match(error.message, /Silero TTS WAV format is unsupported/i)
+        assert.match(error.message, /HTTP TTS service WAV format is unsupported/i)
         assert.match(error.message, /48000 Hz/)
         assert.equal(chunks.length, 0, 'no PCM chunk may be yielded for an invalid format')
         return true
@@ -248,10 +282,10 @@ test('synthesize rejects malformed, truncated, empty or odd-length WAV audio', a
   for (const testCase of cases) {
     const chunks: Buffer[] = []
     await assert.rejects(
-      collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal), chunks),
+      collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal), chunks),
       (error: unknown) => {
         assert.ok(error instanceof Error)
-        assert.match(error.message, /Silero TTS/)
+        assert.match(error.message, /HTTP TTS/)
         assert.match(error.message, testCase.expected)
         assert.equal(chunks.length, 0)
         return true
@@ -281,15 +315,15 @@ test('synthesize reports HTTP 401, 403, 400 and 500 responses as errors', async 
 
   const { provider } = createProvider({ url: server.url })
   const expectations: RegExp[] = [
-    /Silero TTS server rejected the access token \(HTTP 401\)/i,
-    /Silero TTS server rejected the access token \(HTTP 403\)/i,
-    /Silero TTS server returned HTTP 400: bad voice parameter/i,
-    /Silero TTS server returned HTTP 500: backend exploded/i,
+    /HTTP TTS service rejected the access token \(HTTP 401\)/i,
+    /HTTP TTS service rejected the access token \(HTTP 403\)/i,
+    /HTTP TTS service returned HTTP 400: bad voice parameter/i,
+    /HTTP TTS service returned HTTP 500: backend exploded/i,
   ]
   for (let index = 0; index < responses.length; index++) {
     const chunks: Buffer[] = []
     await assert.rejects(
-      collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal), chunks),
+      collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal), chunks),
       (error: unknown) => {
         assert.ok(error instanceof Error)
         assert.match(error.message, expectations[index]!)
@@ -316,10 +350,10 @@ test('synthesize redacts a TTS token echoed by a 500 error body', async (t) => {
   const { provider } = createProvider({ url: server.url, secrets: { [TTS_TOKEN_REF]: token } })
   const chunks: Buffer[] = []
   await assert.rejects(
-    collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal), chunks),
+    collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal), chunks),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Silero TTS server returned HTTP 500/i)
+      assert.match(error.message, /HTTP TTS service returned HTTP 500/i)
       assert.equal(error.message.includes(token), false, 'the token must not appear in the diagnostic')
       assert.match(error.message, /\[redacted\]/, 'the token must be replaced, not merely dropped with the detail')
       assert.equal(chunks.length, 0)
@@ -333,7 +367,7 @@ test('synthesize validates text and voice before making any HTTP request', async
     sendResponse(response, {
       status: 200,
       headers: { 'content-type': 'audio/wav' },
-      body: sileroWav(),
+      body: ttsWav(),
     })
   })
   t.after(() => server.close())
@@ -341,12 +375,12 @@ test('synthesize validates text and voice before making any HTTP request', async
   const enabled = createProvider({ url: server.url })
   const signal = new AbortController().signal
 
-  await assert.rejects(collectInto(enabled.provider.synthesize({ text: '', voice: 'aidar' }, signal)), /no text to speak/i)
-  await assert.rejects(collectInto(enabled.provider.synthesize({ text: '   \n\t', voice: 'aidar' }, signal)), /no text to speak/i)
-  await assert.rejects(collectInto(enabled.provider.synthesize({ text: 'hi', voice: 'not-a-voice' }, signal)), /Unsupported Silero voice/i)
+  await assert.rejects(collectInto(enabled.provider.synthesize({ text: '', voice: 'default' }, signal)), /no text to speak/i)
+  await assert.rejects(collectInto(enabled.provider.synthesize({ text: '   \n\t', voice: 'default' }, signal)), /no text to speak/i)
+  await assert.rejects(collectInto(enabled.provider.synthesize({ text: 'hi', voice: 'not-a-voice' }, signal)), /Unsupported TTS voice/i)
 
   const disabled = createProvider({ url: server.url, overrides: { ttsEnabled: false } })
-  await assert.rejects(collectInto(disabled.provider.synthesize({ text: 'hi', voice: 'aidar' }, signal)), /disabled/i)
+  await assert.rejects(collectInto(disabled.provider.synthesize({ text: 'hi', voice: 'default' }, signal)), /disabled/i)
 
   assert.equal(server.requests.length, 0, 'invalid input must not reach the network')
 })
@@ -361,7 +395,7 @@ test('synthesize stops yielding PCM when the caller cancels between chunks', asy
 
   const { provider } = createProvider({ url: server.url })
   const controller = new AbortController()
-  const iterator = provider.synthesize({ text: 'hi', voice: 'aidar' }, controller.signal)[Symbol.asyncIterator]()
+  const iterator = provider.synthesize({ text: 'hi', voice: 'default' }, controller.signal)[Symbol.asyncIterator]()
   const first = await iterator.next()
   if (first.done) assert.fail('expected a PCM chunk before cancellation')
   assert.ok(first.value.byteLength > 0)
@@ -391,10 +425,10 @@ test('synthesize reports a timeout when the response body stalls after the 200 h
   })
   const started = performance.now()
   await assert.rejects(
-    collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal)),
+    collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal)),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Silero TTS request timed out after 150 ms/)
+      assert.match(error.message, /HTTP TTS request timed out after 150 ms/)
       assert.doesNotMatch(error.message, /Could not read audio/i)
       assert.equal(error.message.includes(token), false)
       return true
@@ -421,7 +455,7 @@ test('synthesize preserves the caller abort reason while reading a stalled respo
   })
   const controller = new AbortController()
   const reason = new Error('qa cancelled while reading the audio body')
-  const pending = collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, controller.signal))
+  const pending = collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, controller.signal))
   const rejection = assert.rejects(pending, (error: unknown) => {
     assert.equal(error, reason)
     return true
@@ -444,10 +478,10 @@ test('synthesize reports an unreachable server clearly and without the token', a
   })
   const started = performance.now()
   await assert.rejects(
-    collectInto(provider.synthesize({ text: 'hi', voice: 'aidar' }, new AbortController().signal)),
+    collectInto(provider.synthesize({ text: 'hi', voice: 'default' }, new AbortController().signal)),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Silero TTS/i)
+      assert.match(error.message, /HTTP TTS/i)
       assert.match(error.message, /request failed|fetch failed|ECONNREFUSED/i)
       assert.equal(error.message.includes(token), false)
       return true

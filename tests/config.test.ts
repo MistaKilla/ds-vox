@@ -1,15 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Config, buildEndpoint, endpointReadiness, readConfig } from '../src/host/config.ts'
+import { Config, buildEndpoint, endpointReadiness, normalizeVoices, readConfig } from '../src/host/config.ts'
 
 const CONFIG_FIELDS = [
   'sttEnabled',
   'sttUrl',
   'sttPath',
+  'sttModel',
   'sttTimeoutMs',
   'ttsEnabled',
   'ttsUrl',
   'ttsPath',
+  'ttsModel',
+  'ttsVoices',
   'ttsTimeoutMs',
 ] as const
 
@@ -17,10 +20,13 @@ const DEFAULTS = {
   sttEnabled: true,
   sttUrl: '',
   sttPath: '/inference',
+  sttModel: '',
   sttTimeoutMs: 60_000,
   ttsEnabled: true,
   ttsUrl: '',
   ttsPath: '/v1/audio/speech',
+  ttsModel: 'default',
+  ttsVoices: ['default'],
   ttsTimeoutMs: 120_000,
 } as const
 
@@ -28,12 +34,15 @@ const CUSTOM = {
   sttEnabled: false,
   sttUrl: 'http://127.0.0.1:9001/base',
   sttPath: '/custom/inference',
+  sttModel: 'example-stt-model',
   sttTimeoutMs: 12_345,
   ttsEnabled: false,
   ttsUrl: 'https://speech.example.test:9443/api',
   ttsPath: '/custom/speech',
+  ttsModel: 'example-tts-model',
+  ttsVoices: ['voice-a', 'voice-b'],
   ttsTimeoutMs: 54_321,
-} as const
+}
 
 test('Config declares every ds-vox field as a volatile schema entry', () => {
   const dict = (Config as any).dict as Record<string, any> | undefined
@@ -49,7 +58,8 @@ test('Config exposes schema defaults through volatile get() wrappers', () => {
   for (const field of CONFIG_FIELDS) {
     const wrapped = resolved[field]
     assert.equal(typeof wrapped?.get, 'function', `${field} must be a volatile reference`)
-    assert.equal(wrapped.get(), DEFAULTS[field], `${field} default`)
+    if (field === 'ttsVoices') assert.deepEqual(wrapped.get(), DEFAULTS[field], `${field} default`)
+    else assert.equal(wrapped.get(), DEFAULTS[field], `${field} default`)
   }
   assert.deepEqual(readConfig(resolved), DEFAULTS)
 })
@@ -57,12 +67,14 @@ test('Config exposes schema defaults through volatile get() wrappers', () => {
 test('Config keeps provided values and rejects out-of-contract values', () => {
   const resolved = Config({ ...CUSTOM }) as Record<string, any>
   for (const field of CONFIG_FIELDS) {
-    assert.equal(resolved[field]?.get(), CUSTOM[field], `${field} provided value`)
+    if (field === 'ttsVoices') assert.deepEqual(resolved[field]?.get(), CUSTOM[field], `${field} provided value`)
+    else assert.equal(resolved[field]?.get(), CUSTOM[field], `${field} provided value`)
   }
   assert.deepEqual(readConfig(resolved), CUSTOM)
 
   assert.throws(() => Config({ sttPath: '' }), /sttPath|min/i)
   assert.throws(() => Config({ ttsPath: '' }), /ttsPath|min/i)
+  assert.throws(() => Config({ ttsVoices: [] }), /ttsVoices|min/i)
   assert.throws(() => Config({ sttTimeoutMs: 999 }), /sttTimeoutMs|min/i)
   assert.throws(() => Config({ ttsTimeoutMs: 600_001 }), /ttsTimeoutMs|max/i)
 })
@@ -86,10 +98,13 @@ test('readConfig falls back to defaults for missing or undefined values', () => 
       sttEnabled: { get: () => undefined },
       sttUrl: { get: () => undefined },
       sttPath: { get: () => undefined },
+      sttModel: { get: () => undefined },
       sttTimeoutMs: { get: () => undefined },
       ttsEnabled: { get: () => undefined },
       ttsUrl: { get: () => undefined },
       ttsPath: { get: () => undefined },
+      ttsModel: { get: () => undefined },
+      ttsVoices: { get: () => undefined },
       ttsTimeoutMs: { get: () => undefined },
     }),
     DEFAULTS,
@@ -177,15 +192,15 @@ function failedMessage(result: ReturnType<typeof endpointReadiness>): string {
 }
 
 test('endpointReadiness reports disabled and unconfigured endpoints as failed', () => {
-  const disabled = endpointReadiness(false, 'http://example.test', '/inference', 'Whisper')
-  assert.match(failedMessage(disabled), /Whisper/)
+  const disabled = endpointReadiness(false, 'http://example.test', '/inference', 'HTTP STT')
+  assert.match(failedMessage(disabled), /HTTP STT/)
   assert.match(failedMessage(disabled), /disabled/i)
 
-  const unconfigured = endpointReadiness(true, '', '/inference', 'Silero TTS')
-  assert.match(failedMessage(unconfigured), /Silero TTS/)
+  const unconfigured = endpointReadiness(true, '', '/inference', 'HTTP TTS')
+  assert.match(failedMessage(unconfigured), /HTTP TTS/)
   assert.match(failedMessage(unconfigured), /not configured/i)
 
-  const blank = endpointReadiness(true, '   ', '/inference', 'Whisper')
+  const blank = endpointReadiness(true, '   ', '/inference', 'HTTP STT')
   assert.match(failedMessage(blank), /not configured/i)
 })
 
@@ -196,7 +211,7 @@ test('endpointReadiness reports a valid configured endpoint as ready', () => {
     'https://speech.example.test',
   ]) {
     assert.deepEqual(
-      endpointReadiness(true, baseUrl, '/inference', 'Whisper'),
+      endpointReadiness(true, baseUrl, '/inference', 'HTTP STT'),
       { phase: 'ready' },
       baseUrl,
     )
@@ -212,10 +227,19 @@ test('endpointReadiness converts endpoint errors into failed diagnostics', () =>
     ['http://example.test', '', /path is empty/i],
   ]
   for (const [baseUrl, path, expected] of cases) {
-    const result = endpointReadiness(true, baseUrl, path, 'Whisper')
+    const result = endpointReadiness(true, baseUrl, path, 'HTTP STT')
     assert.equal(result.phase, 'failed', `${baseUrl} ${path}`)
     const message = failedMessage(result)
     assert.match(message, expected)
     assert.equal(message.includes('secret-password'), false)
   }
+})
+
+test('normalizeVoices trims, deduplicates, accepts comma-separated text, and never returns an empty list', () => {
+  assert.deepEqual(normalizeVoices([' voice-a ', 'voice-b', 'voice-a', '']), ['voice-a', 'voice-b'])
+  assert.deepEqual(normalizeVoices('voice-a, voice-b, , voice-a'), ['voice-a', 'voice-b'])
+  assert.deepEqual(normalizeVoices([]), ['default'])
+  assert.deepEqual(normalizeVoices(' , '), ['default'])
+  assert.deepEqual(normalizeVoices(undefined), ['default'])
+  assert.deepEqual(normalizeVoices([42, null, 'voice-a']), ['voice-a'])
 })

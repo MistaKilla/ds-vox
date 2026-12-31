@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""ds-vox Silero TTS HTTP service.
+"""Example ds-vox HTTP TTS service.
 
-The HTTP layer uses only the Python standard library.  Torch and the Silero
-model are loaded lazily from the calling interpreter (the ComfyUI venv on the
-farm) and inference is always pinned to CPU.
+The HTTP layer uses only the Python standard library. Torch and the Silero
+model are loaded lazily from the interpreter that starts this file; inference
+is always pinned to CPU. This service is optional and is not part of the
+ds-vox plugin package.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ MODEL_NAME = "silero-v4_ru"
 SAMPLE_RATE = 48000
 VOICES = ("aidar", "baya", "kseniya", "eugene")
 DEFAULT_VOICE = "aidar"
+DEFAULT_VOICE_ALIAS = "default"
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_INPUT_CHARS = 4000
@@ -544,13 +546,13 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             self._error(400, "input must contain letters or digits")
             return
 
-        if "voice" in payload:
-            voice = payload["voice"]
-        else:
-            voice = DEFAULT_VOICE
-        if not isinstance(voice, str) or voice not in VOICES:
+        voice = payload.get("voice", DEFAULT_VOICE)
+        if not isinstance(voice, str) or (voice not in VOICES and voice != DEFAULT_VOICE_ALIAS):
             self._error(400, "unknown voice; supported: " + ", ".join(VOICES))
             return
+        # ds-vox's model-agnostic default voice id maps to this example's
+        # default speaker. Other voice ids are passed through unchanged.
+        speaker = DEFAULT_VOICE if voice == DEFAULT_VOICE_ALIAS else voice
 
         response_format = payload.get("response_format", "wav")
         if not isinstance(response_format, str) or response_format != "wav":
@@ -568,7 +570,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            pcm = runtime.synthesize(input_text, voice)
+            pcm = runtime.synthesize(input_text, speaker)
         except Exception:
             # Never log request text or audio; the traceback contains only
             # code locations, not local values.
@@ -639,7 +641,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="ds-vox Silero TTS HTTP service (CPU only, 127.0.0.1)"
+        description="Example ds-vox HTTP TTS service (Silero v4_ru, CPU only, 127.0.0.1)"
     )
     parser.add_argument(
         "--port",

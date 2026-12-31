@@ -76,7 +76,7 @@ function codedTranscriptionFailure(code: string): Notice | undefined {
 }
 
 /**
- * Classify the plain Error that our Whisper provider throws. The speech API
+ * Classify the plain Error that the HTTP STT provider throws. The speech API
  * carries it as `details.reason` without a failure code, so the stable Host
  * message prefixes are the only reliable signal. The raw text is never shown.
  */
@@ -164,7 +164,7 @@ function LevelMeter({ level, label }: { level: number; label: string }) {
 
 /**
  * Render the compact microphone trigger, or the expanded capture/transcribe/feedback row.
- * The trigger exists only while the Host reports `vox-whisper` ready, the session
+ * The trigger exists only while the Host reports `vox-stt-http` ready, the session
  * grants `speech/transcribe`, and a Session is present.
  */
 export function VoiceInput(props: VoiceInputProps) {

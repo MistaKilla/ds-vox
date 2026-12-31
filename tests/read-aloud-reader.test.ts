@@ -24,7 +24,7 @@ const plan: ReadingPlan = {
   segments: [{ start: 0, end: 4 }],
   dispatchBelowMs: 15_000,
   sampleRate: 48_000,
-  voice: 'baya',
+  voice: 'default',
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))

@@ -1,7 +1,7 @@
 {
   "name": "ds-vox",
   "version": "0.1.0",
-  "description": "Voice input with Whisper and read-aloud with Silero for DeepSeek Harness",
+  "description": "Voice input and read-aloud for DeepSeek Harness over configurable HTTP speech services",
   "license": "MIT",
   "author": "MistaKilla",
   "private": false,
@@ -12,9 +12,9 @@
     "plugin",
     "voice",
     "speech-to-text",
-    "whisper",
     "text-to-speech",
-    "silero"
+    "http",
+    "read-aloud"
   ],
   "main": "lib/index.js",
   "exports": {
@@ -31,6 +31,7 @@
     "locale/*.json",
     "icon.svg",
     "docs",
+    "examples/tts-bridge",
     "README.md",
     "README.en.md",
     "THIRD_PARTY_NOTICES.md",

@@ -1,6 +1,7 @@
 /**
- * Bundle details: configure the Whisper STT and Silero TTS endpoints, bearer
- * tokens, recognition language, and read-aloud voice independently.
+ * Bundle details: configure generic HTTP STT and TTS endpoints, optional model
+ * and voice identifiers, bearer tokens, recognition language, and read-aloud
+ * voice independently. No provider or model name is baked into the form.
  *
  * Settings are written in one batch through `ctx.remote.settings.mutate` with
  * the revision last read from `describe`. A revision conflict never retries the
@@ -11,8 +12,8 @@
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import {
-  CONFIG_FIELDS, DEFAULT_STT_PATH, DEFAULT_TTS_PATH, SETTINGS_NAMESPACE,
-  STT_LANGUAGES, STT_PROVIDER_ID, STT_TOKEN_REF, TTS_TOKEN_REF, TTS_VOICES,
+  CONFIG_FIELDS, DEFAULT_STT_MODEL, DEFAULT_STT_PATH, DEFAULT_TTS_MODEL, DEFAULT_TTS_PATH,
+  DEFAULT_TTS_VOICES, SETTINGS_NAMESPACE, STT_LANGUAGES, STT_PROVIDER_ID, STT_TOKEN_REF, TTS_TOKEN_REF,
 } from '../shared/contract.ts'
 import { errorMessage } from './stores.ts'
 import { STYLES } from './styles.ts'
@@ -28,10 +29,13 @@ interface FormState {
   sttEnabled: boolean
   sttUrl: string
   sttPath: string
+  sttModel: string
   sttTimeout: string
   ttsEnabled: boolean
   ttsUrl: string
   ttsPath: string
+  ttsModel: string
+  ttsVoices: string
   ttsTimeout: string
 }
 
@@ -65,17 +69,19 @@ const MIN_TIMEOUT_MS = 1_000
 const MAX_TIMEOUT_MS = 600_000
 const TOKEN_REFS: readonly string[] = [STT_TOKEN_REF, TTS_TOKEN_REF]
 const KNOWN_LANGUAGES: readonly string[] = STT_LANGUAGES
-const KNOWN_VOICES: readonly string[] = TTS_VOICES
 
 function emptyForm(): FormState {
   return {
     sttEnabled: true,
     sttUrl: '',
     sttPath: DEFAULT_STT_PATH,
+    sttModel: DEFAULT_STT_MODEL,
     sttTimeout: String(DEFAULT_STT_TIMEOUT_MS),
     ttsEnabled: true,
     ttsUrl: '',
     ttsPath: DEFAULT_TTS_PATH,
+    ttsModel: DEFAULT_TTS_MODEL,
+    ttsVoices: DEFAULT_TTS_VOICES.join(', '),
     ttsTimeout: String(DEFAULT_TTS_TIMEOUT_MS),
   }
 }
@@ -100,6 +106,15 @@ function timeoutField(config: Record<string, unknown>, key: string, fallback: nu
   return String(typeof value === 'number' && Number.isFinite(value) ? value : fallback)
 }
 
+function voicesField(config: Record<string, unknown>): string {
+  const value = config[CONFIG_FIELDS.ttsVoices]
+  if (Array.isArray(value)) {
+    const voices = value.filter((voice): voice is string => typeof voice === 'string' && voice.trim() !== '')
+    if (voices.length > 0) return voices.join(', ')
+  }
+  return DEFAULT_TTS_VOICES.join(', ')
+}
+
 /** Read the resolved namespace value into editable text fields. */
 function formFromValue(value: unknown): FormState {
   const config = asRecord(value)
@@ -107,10 +122,13 @@ function formFromValue(value: unknown): FormState {
     sttEnabled: boolField(config, CONFIG_FIELDS.sttEnabled, true),
     sttUrl: textField(config, CONFIG_FIELDS.sttUrl, ''),
     sttPath: textField(config, CONFIG_FIELDS.sttPath, DEFAULT_STT_PATH),
+    sttModel: textField(config, CONFIG_FIELDS.sttModel, DEFAULT_STT_MODEL),
     sttTimeout: timeoutField(config, CONFIG_FIELDS.sttTimeoutMs, DEFAULT_STT_TIMEOUT_MS),
     ttsEnabled: boolField(config, CONFIG_FIELDS.ttsEnabled, true),
     ttsUrl: textField(config, CONFIG_FIELDS.ttsUrl, ''),
     ttsPath: textField(config, CONFIG_FIELDS.ttsPath, DEFAULT_TTS_PATH),
+    ttsModel: textField(config, CONFIG_FIELDS.ttsModel, DEFAULT_TTS_MODEL),
+    ttsVoices: voicesField(config),
     ttsTimeout: timeoutField(config, CONFIG_FIELDS.ttsTimeoutMs, DEFAULT_TTS_TIMEOUT_MS),
   }
 }
@@ -148,7 +166,7 @@ function insecureHttp(input: string): boolean {
 
 /** Short provider name used in accessible names and token messages. */
 function tokenName(ref: string): string {
-  return ref === STT_TOKEN_REF ? 'Whisper' : 'Silero'
+  return ref === STT_TOKEN_REF ? 'STT' : 'TTS'
 }
 
 function credentialFailureNotice(error: RemoteFailure, action: 'save' | 'remove', ref: string): Notice {
@@ -175,14 +193,23 @@ function buildOps(form: FormState, sttTimeoutMs: number, ttsTimeoutMs: number): 
       ? { op: 'unset', path: [field] }
       : { op: 'set', path: [field], value: text }
   }
+  const voices = [...new Set(
+    form.ttsVoices.split(',').map(voice => voice.trim()).filter(voice => voice !== ''),
+  )]
+  const voicesOp: SettingsPathOp = voices.length === 0
+    ? { op: 'unset', path: [CONFIG_FIELDS.ttsVoices] }
+    : { op: 'set', path: [CONFIG_FIELDS.ttsVoices], value: voices }
   return [
     { op: 'set', path: [CONFIG_FIELDS.sttEnabled], value: form.sttEnabled },
     textOp(CONFIG_FIELDS.sttUrl, form.sttUrl),
     textOp(CONFIG_FIELDS.sttPath, form.sttPath),
+    textOp(CONFIG_FIELDS.sttModel, form.sttModel),
     { op: 'set', path: [CONFIG_FIELDS.sttTimeoutMs], value: sttTimeoutMs },
     { op: 'set', path: [CONFIG_FIELDS.ttsEnabled], value: form.ttsEnabled },
     textOp(CONFIG_FIELDS.ttsUrl, form.ttsUrl),
     textOp(CONFIG_FIELDS.ttsPath, form.ttsPath),
+    textOp(CONFIG_FIELDS.ttsModel, form.ttsModel),
+    voicesOp,
     { op: 'set', path: [CONFIG_FIELDS.ttsTimeoutMs], value: ttsTimeoutMs },
   ]
 }
@@ -198,13 +225,16 @@ function failureNotice(error: RemoteFailure, fallbackKey: string): Notice {
 
 type Translate = SettingsPanelProps['t']
 
-/** Describe the `vox-whisper` provider's current readiness. */
+/** Describe the configured HTTP STT provider's current readiness. */
 function speechStatus(readiness: SpeechReadiness, t: Translate): StatusView {
   if (!readiness.connected || readiness.catalog === null) {
     return { tone: 'idle', text: t('settings.offline'), title: readiness.error ?? undefined }
   }
   const provider = readiness.catalog.providers.find(candidate => candidate.id === STT_PROVIDER_ID)
   if (provider === undefined) return { tone: 'error', text: t('settings.providerMissing') }
+  if (readiness.catalog.selection.providerId !== STT_PROVIDER_ID) {
+    return { tone: 'error', text: t('settings.providerNotSelected') }
+  }
   const preparation = provider.preparation
   switch (preparation.phase) {
     case 'ready': return { tone: 'ready', text: t('settings.status.ready') }
@@ -241,7 +271,7 @@ function languageLabel(code: string, t: Translate): string {
 }
 
 function voiceLabel(code: string, t: Translate): string {
-  if (code === 'aidar' || code === 'baya' || code === 'kseniya' || code === 'eugene') return t(`settings.voice.${code}`)
+  if (code === 'default') return t('settings.voice.default')
   return code
 }
 
@@ -599,7 +629,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const reportedVoices = synthesis?.voices ?? []
   const voiceOptions = [...new Set([
     ...reportedVoices,
-    ...KNOWN_VOICES,
     ...(shownVoice === '' ? [] : [shownVoice]),
   ])]
 
@@ -700,6 +729,22 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   spellCheck={false}
                   disabled={editingDisabled}
                   onChange={(event) => { edit({ sttPath: event.target.value }) }}
+                />
+              </div>
+            </div>
+            <div className="dsv-row">
+              <label className="dsv-label" htmlFor={`${baseId}-stt-model`}>{t('settings.modelOptional')}</label>
+              <div className="dsv-control">
+                <input
+                  id={`${baseId}-stt-model`}
+                  className="dsv-input"
+                  type="text"
+                  value={form.sttModel}
+                  placeholder={DEFAULT_STT_MODEL}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={editingDisabled}
+                  onChange={(event) => { edit({ sttModel: event.target.value }) }}
                 />
               </div>
             </div>
@@ -806,6 +851,22 @@ export function SettingsPanel(props: SettingsPanelProps) {
               </div>
             </div>
             <div className="dsv-row">
+              <label className="dsv-label" htmlFor={`${baseId}-tts-model`}>{t('settings.model')}</label>
+              <div className="dsv-control">
+                <input
+                  id={`${baseId}-tts-model`}
+                  className="dsv-input"
+                  type="text"
+                  value={form.ttsModel}
+                  placeholder={DEFAULT_TTS_MODEL}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={editingDisabled}
+                  onChange={(event) => { edit({ ttsModel: event.target.value }) }}
+                />
+              </div>
+            </div>
+            <div className="dsv-row">
               <label className="dsv-label" htmlFor={`${baseId}-tts-timeout`}>{t('settings.timeout')}</label>
               <div className="dsv-control">
                 <input
@@ -819,6 +880,23 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   disabled={editingDisabled}
                   onChange={(event) => { edit({ ttsTimeout: event.target.value }) }}
                 />
+              </div>
+            </div>
+            <div className="dsv-row">
+              <label className="dsv-label" htmlFor={`${baseId}-tts-voices`}>{t('settings.voices')}</label>
+              <div className="dsv-control">
+                <input
+                  id={`${baseId}-tts-voices`}
+                  className="dsv-input"
+                  type="text"
+                  value={form.ttsVoices}
+                  placeholder={DEFAULT_TTS_VOICES.join(', ')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={editingDisabled}
+                  onChange={(event) => { edit({ ttsVoices: event.target.value }) }}
+                />
+                <p className="dsv-hint">{t('settings.voicesHint')}</p>
               </div>
             </div>
             <div className="dsv-row">

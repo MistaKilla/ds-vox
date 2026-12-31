@@ -1,24 +1,30 @@
-/** Silero TTS provider for the ds-vox DSH read-aloud subsystem. */
+/**
+ * Generic HTTP speech-synthesis provider for ds-vox.
+ *
+ * The wire contract is JSON `{model, input, voice, response_format}` in and a
+ * complete WAV response out. The current DSH provider contract fixes the
+ * delivery format at 48 kHz mono 16-bit PCM, so services must return that
+ * format. No particular model, voice set, or vendor is assumed: the model name
+ * and offered voice ids are configuration values.
+ */
 import {
-  TTS_MODEL, TTS_PROVIDER_ID, TTS_SAMPLE_RATE, TTS_TOKEN_REF, TTS_VOICES,
+  DEFAULT_TTS_MODEL, TTS_PROVIDER_ID, TTS_SAMPLE_RATE, TTS_TOKEN_REF,
   type VoxConfigValues,
 } from '../shared/contract.ts'
-import { buildEndpoint, endpointReadiness } from './config.ts'
+import { buildEndpoint, endpointReadiness, type ProviderDeps } from './config.ts'
 import { createAvailability, errorSnippet, fetchWithTimeout, redactSecrets, requestHeaders, resolveSecret, rethrowBodyFailure } from './http.ts'
 import { parseWav } from './wav.ts'
-import type { ProviderDeps } from './whisper.ts'
 
 const CHUNK_BYTES = 32 * 768
 
 /**
- * Create a Silero provider backed by the ds-vox farm bridge. The bridge returns
- * a complete WAV; this provider validates it and yields headerless PCM in
- * chunks to the read-aloud consumer.
+ * The service returns a complete WAV; this provider validates it and yields
+ * headerless PCM in chunks to the read-aloud consumer.
  */
-export function createSileroProvider({ ctx, getConfig }: ProviderDeps) {
+export function createHttpTtsProvider({ ctx, getConfig }: ProviderDeps) {
   const availability = createAvailability(() => {
     const config = getConfig()
-    const ready = endpointReadiness(config.ttsEnabled, config.ttsUrl, config.ttsPath, 'Silero TTS')
+    const ready = endpointReadiness(config.ttsEnabled, config.ttsUrl, config.ttsPath, 'HTTP TTS')
     return ready.phase === 'ready'
       ? { phase: 'ready' as const }
       : { phase: 'failed' as const, message: ready.message }
@@ -26,10 +32,10 @@ export function createSileroProvider({ ctx, getConfig }: ProviderDeps) {
 
   async function* synthesize(input: { text: string; voice: string }, signal: AbortSignal) {
     const config = getConfig()
-    if (!config.ttsEnabled) throw new Error('Silero TTS is disabled in ds-vox settings')
+    if (!config.ttsEnabled) throw new Error('HTTP TTS is disabled in ds-vox settings')
     if (input.text.trim() === '') throw new Error('There is no text to speak')
-    if (!TTS_VOICES.includes(input.voice as (typeof TTS_VOICES)[number])) {
-      throw new Error(`Unsupported Silero voice: ${input.voice}`)
+    if (!config.ttsVoices.includes(input.voice)) {
+      throw new Error(`Unsupported TTS voice: ${input.voice}`)
     }
 
     const endpoint = buildEndpoint(config.ttsUrl, config.ttsPath)
@@ -41,19 +47,19 @@ export function createSileroProvider({ ctx, getConfig }: ProviderDeps) {
         'Content-Type': 'application/json',
       }),
       body: JSON.stringify({
-        model: TTS_MODEL,
+        model: config.ttsModel.trim() || DEFAULT_TTS_MODEL,
         input: input.text,
         voice: input.voice,
         response_format: 'wav',
       }),
-    }, signal, config.ttsTimeoutMs, 'Silero TTS')
+    }, signal, config.ttsTimeoutMs, 'HTTP TTS')
 
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
-        throw new Error(`Silero TTS server rejected the access token (HTTP ${response.status})`)
+        throw new Error(`HTTP TTS service rejected the access token (HTTP ${response.status})`)
       }
       const detail = redactSecrets(await errorSnippet(response), [token])
-      throw new Error(`Silero TTS server returned HTTP ${response.status}${detail === '' ? '' : `: ${detail}`}`)
+      throw new Error(`HTTP TTS service returned HTTP ${response.status}${detail === '' ? '' : `: ${detail}`}`)
     }
 
     let bytes: Uint8Array
@@ -61,23 +67,23 @@ export function createSileroProvider({ ctx, getConfig }: ProviderDeps) {
       bytes = new Uint8Array(await response.arrayBuffer())
     } catch (error) {
       rethrowBodyFailure(response, error)
-      throw new Error('Could not read audio from the Silero TTS server')
+      throw new Error('Could not read audio from the HTTP TTS service')
     }
 
     let wav: ReturnType<typeof parseWav>
     try {
       wav = parseWav(bytes)
     } catch (error) {
-      throw new Error(`Silero TTS returned invalid WAV audio: ${error instanceof Error ? error.message : String(error)}`)
+      throw new Error(`HTTP TTS service returned invalid WAV audio: ${error instanceof Error ? error.message : String(error)}`)
     }
     if (wav.audioFormat !== 1 || wav.channels !== 1 || wav.bitsPerSample !== 16 || wav.sampleRate !== TTS_SAMPLE_RATE) {
       throw new Error(
-        `Silero TTS WAV format is unsupported (format=${wav.audioFormat}, channels=${wav.channels}, `
+        `HTTP TTS service WAV format is unsupported (format=${wav.audioFormat}, channels=${wav.channels}, `
         + `bits=${wav.bitsPerSample}, rate=${wav.sampleRate}); expected mono 16-bit PCM at ${TTS_SAMPLE_RATE} Hz`,
       )
     }
     if (wav.data.byteLength === 0 || wav.data.byteLength % 2 !== 0) {
-      throw new Error('Silero TTS returned an empty or malformed PCM stream')
+      throw new Error('HTTP TTS service returned an empty or malformed PCM stream')
     }
 
     for (let offset = 0; offset < wav.data.byteLength; offset += CHUNK_BYTES) {
@@ -89,11 +95,13 @@ export function createSileroProvider({ ctx, getConfig }: ProviderDeps) {
   const provider = {
     info: {
       id: TTS_PROVIDER_ID,
-      name: 'Silero v4_ru (ds-vox)',
+      name: 'HTTP speech synthesis (ds-vox)',
       location: 'host-local' as const,
       audio: { encoding: 'pcm-s16le' as const, sampleRate: TTS_SAMPLE_RATE },
       maxCharacters: 4_000,
-      voices: [...TTS_VOICES],
+      // A getter keeps the offered voices in sync with volatile settings. The
+      // DSH registry spreads this info into every snapshot it publishes.
+      get voices(): string[] { return [...getConfig().ttsVoices] },
     },
     availability,
     synthesize,

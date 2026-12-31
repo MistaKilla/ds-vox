@@ -7,10 +7,13 @@ export function testConfig(overrides: Partial<VoxConfigValues> = {}): VoxConfigV
     sttEnabled: true,
     sttUrl: '',
     sttPath: '/inference',
+    sttModel: '',
     sttTimeoutMs: 60_000,
     ttsEnabled: true,
     ttsUrl: '',
     ttsPath: '/v1/audio/speech',
+    ttsModel: 'default',
+    ttsVoices: ['default'],
     ttsTimeoutMs: 120_000,
     ...overrides,
   }

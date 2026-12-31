@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop the ds-vox Silero TTS HTTP service started by start.sh.
+# Stop the example ds-vox HTTP TTS service started by start.sh.
 set -euo pipefail
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,6 +12,10 @@ if [ -f "$BASE_DIR/.env" ]; then
 fi
 
 RUN_DIR="${DS_VOX_TTS_RUN_DIR:-$BASE_DIR/run}"
+case "$RUN_DIR" in
+  /*) ;;
+  *) RUN_DIR="$BASE_DIR/$RUN_DIR" ;;
+esac
 PID_FILE="$RUN_DIR/server.pid"
 
 if [ ! -f "$PID_FILE" ]; then

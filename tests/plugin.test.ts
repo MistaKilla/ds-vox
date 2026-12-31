@@ -65,29 +65,32 @@ const BASE_RAW_CONFIG = {
   sttEnabled: true,
   sttUrl: '',
   sttPath: '/inference',
+  sttModel: '',
   sttTimeoutMs: 60_000,
   ttsEnabled: true,
   ttsUrl: '',
   ttsPath: '/v1/audio/speech',
+  ttsModel: 'default',
+  ttsVoices: ['default'],
   ttsTimeoutMs: 120_000,
 }
 
-test('apply registers the Whisper and Silero providers and removes them on disposal', () => {
+test('apply registers the HTTP STT and TTS providers and removes them on disposal', () => {
   const host = createFakeHost()
   apply(host.ctx, { ...BASE_RAW_CONFIG })
 
   assert.deepEqual(
     [...host.registrations.keys()].sort(),
-    ['stt:vox-whisper', 'tts:vox-silero'],
+    ['stt:vox-stt-http', 'tts:vox-tts-http'],
   )
-  const whisper = host.registrations.get('stt:vox-whisper')
-  const silero = host.registrations.get('tts:vox-silero')
-  assert.equal(whisper.preparation.snapshot().phase, 'failed')
-  assert.equal(silero.availability.snapshot().phase, 'failed')
+  const stt = host.registrations.get('stt:vox-stt-http')
+  const tts = host.registrations.get('tts:vox-tts-http')
+  assert.equal(stt.preparation.snapshot().phase, 'failed')
+  assert.equal(tts.availability.snapshot().phase, 'failed')
 
   host.dispose()
   assert.equal(host.registrations.size, 0)
-  assert.deepEqual([...host.unregistered].sort(), ['stt:vox-whisper', 'tts:vox-silero'])
+  assert.deepEqual([...host.unregistered].sort(), ['stt:vox-stt-http', 'tts:vox-tts-http'])
   assert.equal(host.handlers.size, 0, 'the loader volatile-update listener must be disposed')
 })
 
@@ -95,13 +98,13 @@ test('apply refreshes both providers when the loader reports a volatile update',
   const rawConfig = { ...BASE_RAW_CONFIG }
   const host = createFakeHost()
   apply(host.ctx, rawConfig)
-  const whisper = host.registrations.get('stt:vox-whisper')
-  const silero = host.registrations.get('tts:vox-silero')
+  const stt = host.registrations.get('stt:vox-stt-http')
+  const tts = host.registrations.get('tts:vox-tts-http')
 
-  let whisperNotifications = 0
-  let sileroNotifications = 0
-  const unsubscribeWhisper = whisper.preparation.subscribe(() => { whisperNotifications++ })
-  const unsubscribeSilero = silero.availability.subscribe(() => { sileroNotifications++ })
+  let sttNotifications = 0
+  let ttsNotifications = 0
+  const unsubscribeStt = stt.preparation.subscribe(() => { sttNotifications++ })
+  const unsubscribeTts = tts.availability.subscribe(() => { ttsNotifications++ })
 
   const update = host.handlers.get('loader/volatile-update')
   assert.ok(update !== undefined, 'apply must listen for loader/volatile-update')
@@ -110,13 +113,13 @@ test('apply refreshes both providers when the loader reports a volatile update',
   rawConfig.ttsUrl = 'http://127.0.0.1:9'
   update()
 
-  assert.equal(whisperNotifications, 1)
-  assert.equal(sileroNotifications, 1)
-  assert.deepEqual(whisper.preparation.snapshot(), { phase: 'ready' })
-  assert.deepEqual(silero.availability.snapshot(), { phase: 'ready' })
+  assert.equal(sttNotifications, 1)
+  assert.equal(ttsNotifications, 1)
+  assert.deepEqual(stt.preparation.snapshot(), { phase: 'ready' })
+  assert.deepEqual(tts.availability.snapshot(), { phase: 'ready' })
 
-  unsubscribeWhisper()
-  unsubscribeSilero()
+  unsubscribeStt()
+  unsubscribeTts()
   host.dispose()
 })
 
@@ -127,7 +130,7 @@ test('apply reads Config volatile wrappers passed by the Loader', () => {
   })
   const host = createFakeHost()
   apply(host.ctx, resolved)
-  assert.deepEqual(host.registrations.get('stt:vox-whisper').preparation.snapshot(), { phase: 'ready' })
-  assert.deepEqual(host.registrations.get('tts:vox-silero').availability.snapshot(), { phase: 'ready' })
+  assert.deepEqual(host.registrations.get('stt:vox-stt-http').preparation.snapshot(), { phase: 'ready' })
+  assert.deepEqual(host.registrations.get('tts:vox-tts-http').availability.snapshot(), { phase: 'ready' })
   host.dispose()
 })

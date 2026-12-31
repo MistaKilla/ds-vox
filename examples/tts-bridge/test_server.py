@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Unit tests for the ds-vox Silero TTS HTTP service.
+"""Unit tests for the example ds-vox HTTP TTS service.
 
-Run with:  python farm/tts/test_server.py
+Run with:  python examples/tts-bridge/test_server.py
 These tests do not need torch: HTTP behaviour is exercised with a fake runtime.
 """
 
@@ -164,6 +164,14 @@ class HealthTests(ServerTestCase):
 
 
 class SpeechTests(ServerTestCase):
+    def test_default_voice_alias_uses_the_default_speaker(self):
+        srv, runtime = self.start_server()
+        status, _, _ = self.post_speech(
+            srv, {"input": "Привет", "voice": "default", "response_format": "wav"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(runtime.calls, [("Привет", "aidar")])
+
     def test_default_voice_and_wav_format(self):
         srv, runtime = self.start_server()
         status, headers, data = self.post_speech(

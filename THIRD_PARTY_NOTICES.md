@@ -70,13 +70,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Model weights and external services
+## External services and models
 
-This package does not include Silero model weights, whisper.cpp models, or any
-other model files. The reference farm TTS bridge loads a Silero `v4_ru` model
-from the operator's own copy. Silero Models is distributed under
-[CC BY-NC-SA 4.0](https://github.com/snakers4/silero-models/blob/master/LICENSE)
-with its own attribution, non-commercial, and share-alike terms; review those
-terms before commercial use. The Whisper server, its model files, and any
-external STT/TTS endpoints used through the plugin's settings are separate
-components with their own licenses and terms.
+This package does not include speech models, model weights, or speech services.
+Any STT/TTS endpoint configured through the plugin is a separate component with
+its own license and terms. The optional example TTS bridge loads model weights
+supplied by its operator and does not redistribute them.

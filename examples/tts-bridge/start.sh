@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the ds-vox Silero TTS HTTP service on the farm (detached, CPU only).
+# Start the example ds-vox HTTP TTS service (detached, CPU only).
 #
 # Run: ./start.sh
 # The server listens on 127.0.0.1:$DS_VOX_TTS_PORT (default 8090).
@@ -18,11 +18,15 @@ fi
 
 PORT="${DS_VOX_TTS_PORT:-8090}"
 THREADS="${DS_VOX_TTS_THREADS:-4}"
-PYTHON="${DS_VOX_TTS_PYTHON:-/models/ComfyUI/venv/bin/python}"
+PYTHON="${DS_VOX_TTS_PYTHON:-python3}"
 MODEL="${DS_VOX_TTS_MODEL:-$BASE_DIR/models/v4_ru.pt}"
 START_TIMEOUT="${DS_VOX_TTS_START_TIMEOUT:-60}"
 RUN_DIR="${DS_VOX_TTS_RUN_DIR:-$BASE_DIR/run}"
 
+case "$RUN_DIR" in
+  /*) ;;
+  *) RUN_DIR="$BASE_DIR/$RUN_DIR" ;;
+esac
 case "$MODEL" in
   /*) ;;
   *) MODEL="$BASE_DIR/$MODEL" ;;
@@ -35,12 +39,13 @@ PID_FILE="$RUN_DIR/server.pid"
 LOG_FILE="$RUN_DIR/server.log"
 HEALTH_URL="http://127.0.0.1:${PORT}/health"
 
-if [ ! -x "$PYTHON" ]; then
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
   echo "Python interpreter not found or not executable: $PYTHON" >&2
   exit 1
 fi
+PYTHON="$(command -v "$PYTHON")"
 if [ ! -f "$MODEL" ]; then
-  echo "Silero model not found: $MODEL" >&2
+  echo "TTS model file not found: $MODEL" >&2
   exit 1
 fi
 

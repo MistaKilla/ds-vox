@@ -83,7 +83,7 @@ function registerUi(scope: any): void {
   }
 
   // The official microphone occupied this single slot; ds-vox replaces it with
-  // its own Whisper-specific control while the official voice-input UI stays off.
+  // its own HTTP-STT control while the official voice-input UI stays off.
   scope.slots.inject('conversation.input.activity', () => scope.slots.register({
     name: 'conversation.input.activity',
     locale: NS,

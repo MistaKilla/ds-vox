@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { STT_LANGUAGES, STT_PROVIDER_ID, STT_TOKEN_REF, type VoxConfigValues } from '../src/shared/contract.ts'
-import { createWhisperProvider } from '../src/host/whisper.ts'
+import { createHttpSttProvider } from '../src/host/http-stt.ts'
 import { getClosedPort, sendJson, sleep, startMockServer } from './helpers/mock-server.ts'
 import { filePartBytes, parseMultipart } from './helpers/multipart.ts'
 import { fakeCredentialContext, secretCanary, testConfig } from './helpers/provider.ts'
 import { buildWav, pcmBytes } from './helpers/wav.ts'
 
-function whisperWav(seconds = 0.25): Buffer {
+function sttWav(seconds = 0.25): Buffer {
   return buildWav({
     sampleRate: 16_000,
     channels: 1,
@@ -23,7 +23,7 @@ function createProvider(options: {
 } = {}) {
   const { ctx, resolvedRefs } = fakeCredentialContext(options.secrets ?? {})
   const config = testConfig({ sttUrl: options.url ?? '', ...options.overrides })
-  const { provider, refresh } = createWhisperProvider({ ctx, getConfig: () => config })
+  const { provider, refresh } = createHttpSttProvider({ ctx, getConfig: () => config })
   return { provider, refresh, config, resolvedRefs }
 }
 
@@ -32,10 +32,10 @@ function failureMessage(result: { phase: string }): string {
   return (result as { message?: string }).message ?? ''
 }
 
-test('Whisper provider exposes the STT contract metadata and preparation controls', async () => {
+test('HTTP STT provider exposes the STT contract metadata and preparation controls', async () => {
   const { provider } = createProvider()
   assert.equal(provider.info.id, STT_PROVIDER_ID)
-  assert.equal(provider.info.id, 'vox-whisper')
+  assert.equal(provider.info.id, 'vox-stt-http')
   assert.equal(provider.info.location, 'host-local')
   assert.deepEqual([...provider.info.languages], [...STT_LANGUAGES])
   assert.deepEqual([...provider.info.languages], ['auto', 'ru', 'en'])
@@ -50,7 +50,30 @@ test('Whisper provider exposes the STT contract metadata and preparation control
   unsubscribe()
 })
 
-test('Whisper readiness follows config changes and refresh() notifies subscribers', () => {
+test('transcribe sends the optional model only when configured', async (t) => {
+  const server = await startMockServer((_request, response) => {
+    sendJson(response, { text: 'ok' })
+  })
+  t.after(() => server.close())
+
+  const audio = sttWav(0.25)
+  const unconfigured = createProvider({ url: server.url })
+  await unconfigured.provider.transcribe({ audio, language: 'auto' }, new AbortController().signal)
+  const configured = createProvider({ url: server.url, overrides: { sttModel: '  custom-stt-model  ' } })
+  await configured.provider.transcribe({ audio, language: 'auto' }, new AbortController().signal)
+
+  assert.equal(server.requests.length, 2)
+  const first = server.requests[0]!
+  const second = server.requests[1]!
+  const firstForm = await parseMultipart(first.body, first.headers['content-type'])
+  const secondForm = await parseMultipart(second.body, second.headers['content-type'])
+  assert.equal(firstForm.get('model'), null, 'an empty model must not be sent')
+  assert.equal(firstForm.get('language'), 'auto')
+  assert.equal(secondForm.get('model'), 'custom-stt-model')
+  assert.equal(secondForm.get('language'), 'auto')
+})
+
+test('HTTP STT readiness follows config changes and refresh() notifies subscribers', () => {
   const { provider, refresh, config } = createProvider({
     overrides: { sttEnabled: false, sttUrl: 'http://127.0.0.1:9' },
   })
@@ -106,7 +129,7 @@ test('transcribe POSTs multipart audio, response_format=json and explicit langua
     url: server.url,
     secrets: { [STT_TOKEN_REF]: token },
   })
-  const audio = whisperWav(0.25)
+  const audio = sttWav(0.25)
   const result = await provider.transcribe({ audio, language: 'auto' }, new AbortController().signal)
 
   assert.equal(result.text, 'привет, мир')
@@ -128,7 +151,7 @@ test('transcribe POSTs multipart audio, response_format=json and explicit langua
   assert.ok(file instanceof Blob, 'the multipart file field must be present')
   assert.deepEqual(await filePartBytes(form, 'file'), audio)
   assert.equal(form.get('response_format'), 'json')
-  assert.equal(form.get('language'), 'auto', 'auto must be sent explicitly: whisper-server defaults to English when omitted')
+  assert.equal(form.get('language'), 'auto', 'auto must be sent explicitly: some servers default to English when omitted')
   assert.equal(form.getAll('file').length, 1)
   assert.equal(form.getAll('response_format').length, 1)
 })
@@ -140,7 +163,7 @@ test('transcribe sends the language hint for ru and no Authorization without a c
   t.after(() => server.close())
 
   const { provider, resolvedRefs } = createProvider({ url: server.url })
-  const audio = whisperWav(0.5)
+  const audio = sttWav(0.5)
   const result = await provider.transcribe({ audio, language: 'ru' }, new AbortController().signal)
 
   assert.equal(result.text, 'ok')
@@ -164,7 +187,7 @@ test('transcribe trims text and returns an empty transcript when no speech was r
   t.after(() => server.close())
 
   const { provider } = createProvider({ url: server.url })
-  const audio = whisperWav(0.25)
+  const audio = sttWav(0.25)
   const expected = ['hello world', '', '']
   for (const text of expected) {
     const result = await provider.transcribe({ audio, language: 'auto' }, new AbortController().signal)
@@ -183,7 +206,7 @@ test('transcribe reports inferenceSeconds from a measured request duration', asy
   t.after(() => server.close())
 
   const { provider } = createProvider({ url: server.url })
-  const result = await provider.transcribe({ audio: whisperWav(0.25), language: 'auto' }, new AbortController().signal)
+  const result = await provider.transcribe({ audio: sttWav(0.25), language: 'auto' }, new AbortController().signal)
   assert.equal(result.text, 'measured')
   assert.ok(result.inferenceSeconds >= 0.08, `inferenceSeconds=${result.inferenceSeconds} should include the server delay`)
   assert.ok(result.inferenceSeconds < 5, `inferenceSeconds=${result.inferenceSeconds} should be a plausible duration`)
@@ -198,7 +221,7 @@ test('transcribe reports HTTP 401 and 403 without revealing the token echoed by 
   t.after(() => server.close())
 
   const { provider } = createProvider({ url: server.url, secrets: { [STT_TOKEN_REF]: token } })
-  const audio = whisperWav(0.1)
+  const audio = sttWav(0.1)
   for (const status of statuses) {
     await assert.rejects(
       provider.transcribe({ audio, language: 'auto' }, new AbortController().signal),
@@ -224,7 +247,7 @@ test('transcribe reports HTTP 500 without revealing the token echoed by the serv
 
   const { provider } = createProvider({ url: server.url, secrets: { [STT_TOKEN_REF]: token } })
   await assert.rejects(
-    provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+    provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
     (error: unknown) => {
       assert.ok(error instanceof Error)
       assert.match(error.message, /HTTP 500/)
@@ -243,7 +266,7 @@ test('transcribe rejects invalid JSON from a successful response', async (t) => 
 
   const { provider } = createProvider({ url: server.url })
   await assert.rejects(
-    provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+    provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
     /invalid JSON/i,
   )
 })
@@ -258,7 +281,7 @@ test('transcribe rejects a response without a string text field', async (t) => {
   const { provider } = createProvider({ url: server.url })
   for (let index = 0; index < payloads.length; index++) {
     await assert.rejects(
-      provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+      provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
       /no text field/i,
       `payload #${index}`,
     )
@@ -280,10 +303,10 @@ test('transcribe times out when the server delays its response and never reveals
   })
   const started = performance.now()
   await assert.rejects(
-    provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+    provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Whisper/i)
+      assert.match(error.message, /HTTP STT/i)
       assert.match(error.message, /timed out/i)
       assert.match(error.message, /120 ms/)
       assert.equal(error.message.includes(token), false)
@@ -311,10 +334,10 @@ test('transcribe reports a timeout when the response body stalls after the 200 h
   })
   const started = performance.now()
   await assert.rejects(
-    provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+    provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Whisper request timed out after 150 ms/)
+      assert.match(error.message, /HTTP STT request timed out after 150 ms/)
       assert.doesNotMatch(error.message, /invalid JSON/i)
       assert.equal(error.message.includes(token), false)
       return true
@@ -341,7 +364,7 @@ test('transcribe preserves the caller abort reason while reading a stalled body'
   })
   const controller = new AbortController()
   const reason = new Error('qa cancelled while reading the body')
-  const pending = provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, controller.signal)
+  const pending = provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, controller.signal)
   const rejection = assert.rejects(pending, (error: unknown) => {
     assert.equal(error, reason)
     return true
@@ -368,7 +391,7 @@ test('transcribe rejects with AbortError when the caller aborts an in-flight req
     overrides: { sttTimeoutMs: 10_000 },
   })
   const controller = new AbortController()
-  const pending = provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, controller.signal)
+  const pending = provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, controller.signal)
   const rejection = assert.rejects(pending, (error: unknown) => {
     assert.ok(error instanceof Error)
     assert.equal(error.name, 'AbortError')
@@ -393,10 +416,10 @@ test('transcribe reports an unreachable server clearly and without the token', a
   })
   const started = performance.now()
   await assert.rejects(
-    provider.transcribe({ audio: whisperWav(0.1), language: 'auto' }, new AbortController().signal),
+    provider.transcribe({ audio: sttWav(0.1), language: 'auto' }, new AbortController().signal),
     (error: unknown) => {
       assert.ok(error instanceof Error)
-      assert.match(error.message, /Whisper/i)
+      assert.match(error.message, /HTTP STT/i)
       assert.match(error.message, /request failed|fetch failed|ECONNREFUSED/i)
       assert.equal(error.message.includes(token), false)
       return true
