@@ -1,0 +1,52 @@
+# Dependencies and build output
+node_modules/
+dist/
+lib/
+coverage/
+*.tsbuildinfo
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.dev/
+.dsh/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Local runtime data and logs
+*.log
+*.pid
+.cache/
+.tmp/
+tmp/
+artifacts/
+test-results/
+playwright-report/
+
+# Local audio and recordings
+*.wav
+*.mp3
+*.ogg
+*.opus
+*.m4a
+*.flac
+*.webm
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Plugin market working data
+.plugin-market-cache/
+market/index.json

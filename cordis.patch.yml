@@ -1,0 +1,39 @@
+- insert:
+    - id: ds-vox
+      name: ds-vox
+      config:
+        sttEnabled: true
+        sttUrl: ''
+        sttPath: /inference
+        sttTimeoutMs: 60000
+        ttsEnabled: true
+        ttsUrl: ''
+        ttsPath: /v1/audio/speech
+        ttsTimeoutMs: 120000
+
+    - id: ds-vox-speech-to-text
+      name: '@deepseek-ai/dsh-experimental-speech-to-text'
+      config:
+        defaultProvider: vox-whisper
+        autoOrder:
+          - vox-whisper
+        # Russian is the default recognition language; whisper-server defaults
+        # an omitted language to English, and auto detection stays selectable.
+        language: ru
+
+    - id: ds-vox-speech-api
+      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
+      config:
+        maxAudioBytes: 8388608
+        maxDurationSeconds: 300
+
+    - id: ds-vox-text-to-speech
+      name: '@deepseek-ai/dsh-text-to-speech'
+      config:
+        defaultProvider: vox-silero
+
+    - id: ds-vox-read-aloud
+      name: '@deepseek-ai/dsh-read-aloud'
+      config:
+        segmentSeconds: 30
+        dispatchBelowSeconds: 15

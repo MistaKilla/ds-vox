@@ -1,0 +1,33 @@
+# Optional systemd template for autostart (NOT installed by the farm deploy).
+# To use:
+#   sudo cp ds-vox-tts.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now ds-vox-tts
+# Do not run this unit together with start.sh: both would try to bind the port.
+[Unit]
+Description=ds-vox Silero TTS bridge (CPU only, 127.0.0.1:8090)
+Documentation=file:/home/dsh/ds-vox/tts/README.md
+After=network.target
+
+[Service]
+Type=simple
+User=dsh
+Group=dsh
+WorkingDirectory=/home/dsh/ds-vox/tts
+Environment=PYTHONUNBUFFERED=1
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=OMP_NUM_THREADS=4
+Environment=MKL_NUM_THREADS=4
+Environment=DS_VOX_TTS_PORT=8090
+Environment=DS_VOX_TTS_THREADS=4
+Environment=DS_VOX_TTS_MODEL=/home/dsh/ds-vox/tts/models/v4_ru.pt
+EnvironmentFile=-/home/dsh/ds-vox/tts/.env
+ExecStart=/models/ComfyUI/venv/bin/python /home/dsh/ds-vox/tts/server.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
