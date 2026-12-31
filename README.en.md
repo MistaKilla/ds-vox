@@ -134,6 +134,7 @@ Open **Plugins → DS Vox → Settings**.
 - Only complete recordings are supported; there is no streaming recognition or automatic send.
 - Continuous dialog with barge-in, VAD, and partial hypotheses is a separate future task.
 - Only finished assistant replies can be read.
+- DSH's `readAloud` reads only the final assistant message. Interim progress messages (for example, tool-use updates) are separate messages and are not included in the spoken reply. This is not a line-count truncation.
 - The TTS bridge returns a complete WAV per segment; the provider yields it to DSH as PCM chunks. Latency is fine for ~30 second segments, but there is no first-word streaming synthesis.
 - Silero voices are Russian: `aidar`, `baya`, `kseniya`, `eugene`. English text may sound accented.
 - DSH speech APIs are experimental. The supported range is pinned to `0.4.x`; upgrade testing is required.
