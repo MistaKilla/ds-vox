@@ -48,7 +48,8 @@ test('Silero provider exposes the TTS contract metadata', () => {
   assert.deepEqual(provider.info.audio, { encoding: 'pcm-s16le', sampleRate: 48_000 })
   assert.equal(provider.info.audio.sampleRate, TTS_SAMPLE_RATE)
   assert.deepEqual([...provider.info.voices], [...TTS_VOICES])
-  assert.deepEqual([...provider.info.voices], ['aidar', 'baya', 'kseniya', 'eugene'])
+  // Baya is first so it is the default when the shared TTS row has no saved voice.
+  assert.deepEqual([...provider.info.voices], ['baya', 'kseniya', 'aidar', 'eugene'])
   assert.ok(Number.isInteger(provider.info.maxCharacters) && provider.info.maxCharacters > 0)
   assert.equal(typeof provider.availability.snapshot, 'function')
   assert.equal(typeof provider.availability.subscribe, 'function')

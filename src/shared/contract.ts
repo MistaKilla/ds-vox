@@ -10,7 +10,7 @@ export const STT_TOKEN_REF = 'DS_VOX_STT_TOKEN'
 export const TTS_TOKEN_REF = 'DS_VOX_TTS_TOKEN'
 
 export const STT_LANGUAGES = ['auto', 'ru', 'en'] as const
-export const TTS_VOICES = ['aidar', 'baya', 'kseniya', 'eugene'] as const
+export const TTS_VOICES = ['baya', 'kseniya', 'aidar', 'eugene'] as const
 export const TTS_SAMPLE_RATE = 48_000
 export const TTS_MODEL = 'silero-v4_ru'
 

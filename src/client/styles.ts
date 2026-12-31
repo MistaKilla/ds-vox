@@ -22,6 +22,8 @@ export const STYLES = `
 .dsv-label { padding-top: 5px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .dsv-control { display: grid; gap: 4px; min-width: 0; }
 .dsv-input, .dsv-select { width: 100%; height: 30px; min-width: 0; padding: 0 8px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; }
+.dsv-select { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.dsv-select option { background-color: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
 .dsv-input::placeholder { color: var(--dsw-alias-label-tertiary); }
 .dsv-input:disabled, .dsv-select:disabled { opacity: 0.5; cursor: default; }
 .dsv-input:focus-visible, .dsv-select:focus-visible, .dsv-btn:focus-visible, .dsv-icon-btn:focus-visible, .dsv-check input:focus-visible {

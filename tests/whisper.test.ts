@@ -95,7 +95,7 @@ test('Whisper readiness follows config changes and refresh() notifies subscriber
   assert.equal(notifications, 5, 'unsubscribed listeners must not be notified')
 })
 
-test('transcribe POSTs multipart audio, response_format=json and no language for auto', async (t) => {
+test('transcribe POSTs multipart audio, response_format=json and explicit language=auto', async (t) => {
   const server = await startMockServer((_request, response) => {
     sendJson(response, { text: '  привет, мир  \n' })
   })
@@ -128,7 +128,7 @@ test('transcribe POSTs multipart audio, response_format=json and no language for
   assert.ok(file instanceof Blob, 'the multipart file field must be present')
   assert.deepEqual(await filePartBytes(form, 'file'), audio)
   assert.equal(form.get('response_format'), 'json')
-  assert.equal(form.has('language'), false, 'auto must not send a language field')
+  assert.equal(form.get('language'), 'auto', 'auto must be sent explicitly: whisper-server defaults to English when omitted')
   assert.equal(form.getAll('file').length, 1)
   assert.equal(form.getAll('response_format').length, 1)
 })

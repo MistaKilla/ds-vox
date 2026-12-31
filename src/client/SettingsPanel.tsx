@@ -733,6 +733,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <option key={code} value={code}>{languageLabel(code, t)}</option>
                   ))}
                 </select>
+                <p className="dsv-hint">{t('settings.languageHint')}</p>
                 {languageError !== null && (
                   <p className="dsv-msg" data-tone="error" role="alert">
                     {t('settings.languageFailed', { message: languageError })}

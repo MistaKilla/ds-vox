@@ -17,7 +17,9 @@
         defaultProvider: vox-whisper
         autoOrder:
           - vox-whisper
-        language: auto
+        # Russian is the default recognition language; whisper-server defaults
+        # an omitted language to English, and auto detection stays selectable.
+        language: ru
 
     - id: ds-vox-speech-api
       name: '@deepseek-ai/dsh-experimental-api-speech-to-text'

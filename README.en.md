@@ -94,7 +94,7 @@ Keep the tunnel running while using the plugin. Then configure:
 | Path | `/inference` | `/v1/audio/speech` |
 | Token | empty for the local setup | empty for the local setup |
 
-The default recognition language is automatic; choose Russian for Russian speech. The default voice is Aidar; the available voices are Aidar, Baya, Kseniya, and Eugene.
+The default recognition language is **Russian**. Automatic detection remains selectable, but it can misidentify short Russian phrases as English; choose Russian explicitly for Russian speech. The default voice is **Baya**; the available voices are Baya, Kseniya, Aidar, and Eugene.
 
 ## Settings
 
@@ -117,7 +117,7 @@ Open **Plugins → DS Vox → Settings**.
 
 1. Enable STT and/or TTS in Settings and save the endpoints.
 2. **Voice input:** click the microphone next to the model selector, allow microphone access if prompted, and watch the level meter and timer. Use Stop to transcribe or Cancel to discard. The transcript appears in the draft for review; send it manually. If the draft changed while transcribing, the text can be inserted at the current caret or discarded.
-3. **Read aloud:** click **Read aloud** under a finished reply; it becomes **Stop reading**. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
+3. **Read aloud:** click **Read aloud** under a finished reply; it becomes **Stop reading**. The control reads the reply it belongs to, from that reply's beginning. A normal stop and restart begin from the start again; if playback was interrupted by a service/connection error, DSH's `readAloud` may resume from the failed segment on the next click. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
 
 ## Security and remote access
 
@@ -127,6 +127,7 @@ Open **Plugins → DS Vox → Settings**.
 - Use `https://` for public endpoints. The plugin rejects URLs containing credentials and never accepts tokens in URLs.
 - TTS bridge logs contain no request text, audio, or tokens. The plugin does not log tokens and redacts a token echoed by an upstream error.
 - Recording audio goes only to the configured STT endpoint. Reply text goes only to the configured TTS endpoint. Session history and the system prompt are not sent.
+- The plugin writes no audio to disk: recordings, WAV bytes, and PCM stay in browser and Host memory until the operation finishes. The farm TTS bridge also builds WAV in memory; `run/` holds only the PID and metadata log, with no audio files. Browser tracks and `AudioContext` are closed on cancel, stop, session change, or plugin unload.
 
 ## Limitations
 
@@ -142,6 +143,8 @@ Open **Plugins → DS Vox → Settings**.
 
 - **No microphone button.** Make sure STT is on, the URL and path are saved, and Settings shows Ready. The button is also hidden when the Session does not allow `speech/transcribe` or has no active Session.
 - **Microphone access fails.** Allow microphone access for DSH in the OS/browser settings. Microphone capture requires a secure context: `localhost` or HTTPS.
+- **Russian speech is transcribed as English.** Select Russian as the STT language: Whisper's automatic detection is unreliable on short phrases. The ds-vox default is Russian; check the value in the form after updating the plugin.
+- **Read aloud started somewhere in the middle.** The button reads the reply it belongs to. If an earlier reading failed, DSH's `readAloud` may have resumed from the failed segment; a normal stop and restart begin the reply again.
 - **No Read aloud buttons.** TTS is off, or its URL/path is missing or invalid. Settings must show Ready. Do not enable the official Read aloud bundle at the same time.
 - **HTTP 401/403.** Save the same token in ds-vox that `DS_VOX_TTS_TOKEN` sets on the farm or your reverse proxy uses. Whisper needs a proxy that validates the Bearer token: `whisper.cpp` itself does not.
 - **Read aloud does not start.** Check `http://127.0.0.1:18090/health` through the tunnel and `/home/dsh/ds-vox/tts/run/server.log`. The bridge binds only to the farm's `127.0.0.1`.

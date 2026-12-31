@@ -47,7 +47,9 @@ export function createWhisperProvider({ ctx, getConfig }: ProviderDeps) {
       const form = new FormData()
       form.append('file', new Blob([new Uint8Array(input.audio)], { type: 'audio/wav' }), 'recording.wav')
       form.append('response_format', 'json')
-      if (input.language !== 'auto') form.append('language', input.language)
+      // whisper-server defaults an omitted language to English. Send `auto`
+      // explicitly so the "detect automatically" choice actually auto-detects.
+      form.append('language', input.language)
 
       const startedAt = performance.now()
       const response = await fetchWithTimeout(endpoint, {
