@@ -99,6 +99,10 @@ export const STYLES = `
 .dsv-read-bars i:nth-child(3) { animation-delay: -0.4s; }
 .dsv-read-bars i:nth-child(4) { animation-delay: -0.2s; }
 .dsv-read-error { font-size: 12px; line-height: 17px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+.dsv-global-stop { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: none; border-radius: var(--dsw-radius-sm, 6px); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; white-space: nowrap; }
+.dsv-global-stop:hover { background: var(--dsw-alias-interactive-bg-active); }
+.dsv-global-stop:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dsv-global-stop svg { display: block; flex: none; }
 @keyframes dsv-read-pulse { 0%, 100% { transform: scaleY(0.45); opacity: 0.55; } 50% { transform: scaleY(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .dsv-spinner { animation: none; }

@@ -9,7 +9,7 @@ Voice input and read-aloud for [DeepSeek Harness](https://github.com/deepseek-ai
 ## Features
 
 - **Voice input.** A microphone button in the composer records from the browser microphone, converts the audio to 16 kHz mono WAV, and sends it to Whisper. The transcript is inserted into the message draft as editable text; it is not sent automatically.
-- **Read-aloud.** A **Read aloud** control appears under every assistant message with text, including interim updates. The plugin asks DSH's `readAloud` for the message plan and its segments, synthesizes them through Silero, and plays them in the browser. Each click starts the chosen message from its beginning; clicking again stops playback.
+- **Read-aloud.** A **Read aloud** control appears under every assistant message with text, including interim updates. The plugin asks DSH's `readAloud` for the message plan and its segments, synthesizes them through Silero, and plays them in the browser. Each click starts the chosen message from its beginning; clicking again stops playback. While anything is playing, a global **Stop playback** button is available in the composer toolbar.
 - **Independent configuration.** STT and TTS can be enabled, disabled, and configured separately. With TTS disabled or unconfigured there are no read-aloud controls; with STT disabled or unconfigured there is no microphone button. Other DSH features keep working.
 - **Secrets outside the repository.** Endpoints and timeouts live in the DSH profile. Tokens are stored in DSH Credentials and are never returned to the browser.
 - **Two interface languages.** Russian and English; other locales fall back to English.
@@ -117,7 +117,7 @@ Open **Plugins → DS Vox → Settings**.
 
 1. Enable STT and/or TTS in Settings and save the endpoints.
 2. **Voice input:** click the microphone next to the model selector, allow microphone access if prompted, and watch the level meter and timer. Use Stop to transcribe or Cancel to discard. The transcript appears in the draft for review; send it manually. If the draft changed while transcribing, the text can be inserted at the current caret or discarded.
-3. **Read aloud:** click **Read aloud** under an assistant message; it becomes **Stop reading**. The control reads that message from its beginning; after a stop or an error, starting it again begins from the beginning. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
+3. **Read aloud:** click **Read aloud** under an assistant message; it becomes **Stop reading**. The control reads that message from its beginning; after a stop or an error, starting it again begins from the beginning. While reading, a global **Stop playback** button appears in the composer toolbar, available from any Session and scroll position. Playback is segmented. Code, tables, images, formulas, and other markup DSH does not treat as speech are not read.
 
 ## Security and remote access
 
@@ -135,7 +135,7 @@ Open **Plugins → DS Vox → Settings**.
 - Continuous dialog with barge-in, VAD, and partial hypotheses is a separate future task.
 - Every assistant message with text gets a read-aloud control, including interim updates; messages without text (tool calls only) get no button. A message that is still being generated cannot be read.
 - Only the chosen message is read; following messages of the turn are not started automatically. This is not a line-count truncation.
-- If you switch to another Session while a message is playing, audio may continue; stop it with the read control in the original Session or by reloading the plugin.
+- If you switch to another Session while a message is playing, audio may continue; the global **Stop playback** button in the new Session's composer stops it.
 - The TTS bridge returns a complete WAV per segment; the provider yields it to DSH as PCM chunks. Latency is fine for ~30 second segments, but there is no first-word streaming synthesis.
 - Silero voices are Russian: `aidar`, `baya`, `kseniya`, `eugene`. English text may sound accented.
 - DSH speech APIs are experimental. The supported range is pinned to `0.4.x`; upgrade testing is required.

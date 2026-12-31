@@ -11,7 +11,7 @@ import { SETTINGS_NAMESPACE } from '../shared/contract.ts'
 import { en, NS, ru } from './locales.ts'
 import { READ_ALOUD_NODE_KIND, readAloudRowDefinition } from './read-aloud-node.ts'
 import { createPcmPlayer, MessageReader } from './read-aloud-reader.ts'
-import { ReadAloudRow } from './read-aloud-row.tsx'
+import { ReadAloudRow, createStopReadingButton } from './read-aloud-row.tsx'
 import { observeReadAloud, observeSpeech } from './stores.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
 import { VoiceInput } from './VoiceInput.tsx'
@@ -55,6 +55,16 @@ function registerUi(scope: any): void {
       toggle: (messageId: string) => { reader.toggle({ sessionId, messageId }) },
     }),
   }, ReadAloudRow))
+
+  // The one reader is shared by every Session: expose one stop button in every
+  // composer toolbar so playback can never be lost off-screen.
+  const StopReadingButton = createStopReadingButton(reader)
+  scope.slots.inject('conversation.input.left', () => scope.slots.register({
+    name: 'conversation.input.left',
+    id: 'ds-vox-stop-reading',
+    order: 50,
+    locale: NS,
+  }, StopReadingButton))
 
   const voice = {
     hooks: { readiness },

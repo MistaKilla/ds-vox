@@ -3,6 +3,7 @@
  * shared audio reader's lifetime.
  */
 import { useCallback, useSyncExternalStore } from 'react'
+import type { MessageReader } from './read-aloud-reader.ts'
 import { STYLES } from './styles.ts'
 
 interface ReadAloudRowProps {
@@ -79,4 +80,34 @@ export function ReadAloudRow({
       </div>
     </>
   )
+}
+
+/**
+ * Create the always-visible stop control for the composer toolbar. One reader
+ * serves every Session, so this button remains reachable after scrolling any
+ * message out of view and after switching to another Session.
+ */
+export function createStopReadingButton(reader: MessageReader) {
+  return function StopReadingButton({ t }: { readonly t: (key: string) => string }) {
+    const state = useSyncExternalStore(reader.state.subscribe, reader.state.getSnapshot)
+    if (state.reading === null) return null
+    const label = t('stopPlayback')
+    return (
+      <>
+        <style>{STYLES}</style>
+        <button
+          type="button"
+          className="dsv-global-stop"
+          aria-label={label}
+          title={label}
+          onClick={() => { reader.stop() }}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+          </svg>
+          <span>{label}</span>
+        </button>
+      </>
+    )
+  }
 }
