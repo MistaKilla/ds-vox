@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DS Vox",
+    "description": "Adds a microphone for HTTP speech recognition and read-aloud controls for HTTP speech synthesis. Configure STT and TTS endpoints, models, voices, and tokens in the plugin details; either side can stay off."
+  }
+}

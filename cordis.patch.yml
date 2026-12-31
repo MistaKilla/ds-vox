@@ -1,0 +1,43 @@
+- insert:
+    - id: ds-vox
+      name: ds-vox
+      config:
+        sttEnabled: true
+        sttUrl: ''
+        sttPath: /inference
+        sttModel: ''
+        sttTimeoutMs: 60000
+        ttsEnabled: true
+        ttsUrl: ''
+        ttsPath: /v1/audio/speech
+        ttsModel: default
+        ttsVoices:
+          - default
+        ttsTimeoutMs: 120000
+
+    - id: ds-vox-speech-to-text
+      name: '@deepseek-ai/dsh-experimental-speech-to-text'
+      config:
+        defaultProvider: vox-stt-http
+        autoOrder:
+          - vox-stt-http
+        # Russian is the default recognition language; auto detection stays
+        # selectable. The hint is forwarded to whatever HTTP STT service is set.
+        language: ru
+
+    - id: ds-vox-speech-api
+      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
+      config:
+        maxAudioBytes: 8388608
+        maxDurationSeconds: 300
+
+    - id: ds-vox-text-to-speech
+      name: '@deepseek-ai/dsh-text-to-speech'
+      config:
+        defaultProvider: vox-tts-http
+
+    - id: ds-vox-read-aloud
+      name: '@deepseek-ai/dsh-read-aloud'
+      config:
+        segmentSeconds: 30
+        dispatchBelowSeconds: 15

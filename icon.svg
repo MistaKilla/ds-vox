@@ -1,0 +1,12 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M10 7.5H26C28.2091 7.5 30 9.29086 30 11.5V21.5C30 23.7091 28.2091 25.5 26 25.5H18.5L12.5 30V25.5H10C7.79086 25.5 6 23.7091 6 21.5V11.5C6 9.29086 7.79086 7.5 10 7.5Z" fill="url(#ds-vox-wave)" />
+  <rect x="12.2" y="14.6" width="2.4" height="6.2" rx="1.2" fill="#F8FAFC" />
+  <rect x="16.8" y="11.8" width="2.4" height="12.2" rx="1.2" fill="#F8FAFC" />
+  <rect x="21.4" y="13.6" width="2.4" height="8.6" rx="1.2" fill="#F8FAFC" />
+  <defs>
+    <linearGradient id="ds-vox-wave" x1="7" y1="8" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6" />
+      <stop offset="1" stop-color="#14B8A6" />
+    </linearGradient>
+  </defs>
+</svg>
